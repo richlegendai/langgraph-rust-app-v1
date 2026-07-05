@@ -1,10 +1,14 @@
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import TypedDict, assert_never
 
 from local_codex_rag.codex_cli import ask_codex, build_prompt
 from local_codex_rag.documents import DocumentChunk
 from local_codex_rag.errors import DependencyUnavailableError
+from local_codex_rag.openai_api import ask_openai_api
+from local_codex_rag.settings import AnswerBackend
 from local_codex_rag.vector_store import VectorStore
+
+NO_CONTEXT_ANSWER = "인덱싱된 문서 context가 없습니다. 문서를 먼저 인덱싱한 뒤 다시 질문해 주세요."
 
 
 class RagState(TypedDict):
@@ -19,6 +23,9 @@ class RagState(TypedDict):
 @dataclass(frozen=True, slots=True)
 class RagWorkflowConfig:
     codex_command: str
+    answer_backend: AnswerBackend
+    openai_model: str
+    openai_api_key_env: str
     timeout_seconds: int
     max_context_chars: int
     backend: str
@@ -50,11 +57,16 @@ def _run_sequential(
         chunks=chunks,
         max_context_chars=config.max_context_chars,
     )
-    answer = ask_codex(
-        command_template=config.codex_command,
-        prompt=prompt,
-        timeout_seconds=config.timeout_seconds,
-    )
+    if not chunks:
+        return {
+            "question": question,
+            "collection": collection,
+            "top_k": top_k,
+            "retrieved_chunks": chunks,
+            "prompt": prompt,
+            "answer": NO_CONTEXT_ANSWER,
+        }
+    answer = answer_question(prompt=prompt, config=config)
     return {
         "question": question,
         "collection": collection,
@@ -63,6 +75,25 @@ def _run_sequential(
         "prompt": prompt,
         "answer": answer,
     }
+
+
+def answer_question(prompt: str, config: RagWorkflowConfig) -> str:
+    match config.answer_backend:
+        case "codex_cli":
+            return ask_codex(
+                command_template=config.codex_command,
+                prompt=prompt,
+                timeout_seconds=config.timeout_seconds,
+            )
+        case "openai_api":
+            return ask_openai_api(
+                prompt=prompt,
+                model=config.openai_model,
+                api_key_env=config.openai_api_key_env,
+                timeout_seconds=config.timeout_seconds,
+            )
+        case unreachable:
+            assert_never(unreachable)
 
 
 def _run_langgraph(
@@ -101,13 +132,9 @@ def _run_langgraph(
         }
 
     def call_codex_cli(state: RagState) -> dict[str, str]:
-        return {
-            "answer": ask_codex(
-                command_template=config.codex_command,
-                prompt=state["prompt"],
-                timeout_seconds=config.timeout_seconds,
-            )
-        }
+        if not state["retrieved_chunks"]:
+            return {"answer": NO_CONTEXT_ANSWER}
+        return {"answer": answer_question(prompt=state["prompt"], config=config)}
 
     graph = StateGraph(RagState)
     graph.add_node("retrieve_context", retrieve_context)

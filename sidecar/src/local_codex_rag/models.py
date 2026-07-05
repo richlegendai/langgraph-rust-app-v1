@@ -1,6 +1,9 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+type AnswerBackend = Literal["codex_cli", "openai_api"]
 
 
 class FrozenModel(BaseModel):
@@ -44,6 +47,20 @@ class QueryResponse(FrozenModel):
 class SettingsValidationRequest(FrozenModel):
     codex_command: str = Field(min_length=1)
     chroma_path: Path
+
+
+class RuntimeSettingsRequest(FrozenModel):
+    answer_backend: AnswerBackend = "codex_cli"
+    codex_command: str = Field(min_length=1)
+    timeout_seconds: int = Field(ge=10, le=600)
+    chroma_path: Path
+    embedding_model: str = Field(min_length=1)
+    openai_model: str = Field(min_length=1)
+    openai_api_key_env: str = Field(min_length=1)
+    langsmith_tracing: bool = True
+    langsmith_project: str = Field(default="local-codex-rag-desktop", min_length=1)
+    langsmith_api_key_env: str = Field(default="LANGSMITH_API_KEY", min_length=1)
+    langsmith_endpoint: str = Field(default="https://api.smith.langchain.com", min_length=1)
 
 
 class SettingsValidationResponse(FrozenModel):

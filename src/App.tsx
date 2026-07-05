@@ -14,10 +14,18 @@ const samplePaths = [
 ] as const
 
 const defaultSettings: SettingsForm = {
-  codexCommand: "codex exec --skip-git-repo-check -",
+  answerBackend: "codex_cli",
+  codexCommand:
+    "codex exec --skip-git-repo-check --ignore-rules --ignore-user-config --ephemeral --sandbox read-only --cd /tmp -",
   timeoutSeconds: 120,
   chromaPath: "data/chroma_db",
   embeddingModel: "sentence-transformers/all-MiniLM-L6-v2",
+  openaiModel: "gpt-5.5",
+  openaiApiKeyEnv: "OPENAI_API_KEY",
+  langsmithTracing: true,
+  langsmithProject: "local-codex-rag-desktop",
+  langsmithApiKeyEnv: "LANGSMITH_API_KEY",
+  langsmithEndpoint: "https://api.smith.langchain.com",
   sidecarUrl: "http://127.0.0.1:8765",
 }
 
@@ -142,6 +150,7 @@ export const App = () => {
     setErrorMessage(null)
     try {
       await saveAppConfig(settings)
+      await api.applySettings(settings)
       await refreshHealth()
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "설정 저장 실패")

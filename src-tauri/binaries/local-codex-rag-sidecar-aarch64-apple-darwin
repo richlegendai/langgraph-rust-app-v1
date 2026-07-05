@@ -19,6 +19,6 @@ PROJECT_DIR="$(find_project_dir)"
 
 cd "$PROJECT_DIR"
 export LOCAL_CODEX_RAG_VECTOR_BACKEND="${LOCAL_CODEX_RAG_VECTOR_BACKEND:-memory}"
-export LOCAL_CODEX_RAG_WORKFLOW_BACKEND="${LOCAL_CODEX_RAG_WORKFLOW_BACKEND:-sequential}"
+export LOCAL_CODEX_RAG_WORKFLOW_BACKEND="${LOCAL_CODEX_RAG_WORKFLOW_BACKEND:-langgraph}"
 
 exec uv run uvicorn local_codex_rag.main:app --app-dir sidecar/src --host 127.0.0.1 --port 8765

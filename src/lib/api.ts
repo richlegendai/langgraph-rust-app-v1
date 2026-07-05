@@ -1,6 +1,6 @@
 import ky, { HTTPError } from "ky"
 import { z } from "zod"
-import type { IndexResult, QueryResult } from "../types"
+import type { IndexResult, QueryResult, SettingsForm } from "../types"
 
 const healthSchema = z.object({
   ok: z.boolean(),
@@ -25,6 +25,15 @@ const queryResponseSchema = z.object({
   log_summary: z.string(),
 })
 
+const settingsApplyResponseSchema = z.object({
+  ok: z.boolean(),
+  detail: z.string(),
+})
+
+const errorDetailSchema = z.object({
+  detail: z.string(),
+})
+
 const defaultQueryTimeoutSeconds = 120
 const minimumQueryTimeoutSeconds = 30
 const queryTimeoutGraceMs = 10_000
@@ -47,6 +56,46 @@ export const getQueryTimeoutMs = (timeoutSeconds: number): number => {
   return Math.max(timeoutSeconds, minimumQueryTimeoutSeconds) * 1_000 + queryTimeoutGraceMs
 }
 
+export const extractHttpErrorMessage = async (
+  response: Response,
+  fallbackMessage: string,
+): Promise<string> => {
+  let text: string
+  try {
+    text = await response.clone().text()
+  } catch (readError) {
+    if (readError instanceof Error) {
+      return fallbackMessage
+    }
+    throw readError
+  }
+
+  if (text === "") {
+    return fallbackMessage
+  }
+
+  try {
+    const payload: unknown = JSON.parse(text)
+    return errorDetailSchema.parse(payload).detail
+  } catch (parseError) {
+    if (parseError instanceof Error) {
+      return text
+    }
+    throw parseError
+  }
+}
+
+const parseJsonResponse = async <T>(response: Response, schema: z.ZodType<T>): Promise<T> => {
+  if (!response.ok) {
+    throw new ApiClientError(
+      await extractHttpErrorMessage(response, response.statusText),
+      response.status,
+    )
+  }
+
+  return schema.parse(await response.json())
+}
+
 export const makeApi = (baseUrl: string, queryTimeoutSeconds = defaultQueryTimeoutSeconds) => {
   const client = ky.create({
     prefix: baseUrl,
@@ -56,8 +105,8 @@ export const makeApi = (baseUrl: string, queryTimeoutSeconds = defaultQueryTimeo
 
   const parseError = async (error: unknown): Promise<ApiClientError> => {
     if (error instanceof HTTPError) {
-      const text = await error.response.text()
-      return new ApiClientError(text || error.message, error.response.status)
+      const message = await extractHttpErrorMessage(error.response, error.message)
+      return new ApiClientError(message, error.response.status)
     }
     if (error instanceof Error) {
       return new ApiClientError(error.message, null)
@@ -68,7 +117,10 @@ export const makeApi = (baseUrl: string, queryTimeoutSeconds = defaultQueryTimeo
   return {
     health: async (): Promise<boolean> => {
       try {
-        const payload = healthSchema.parse(await client.get("health").json())
+        const payload = await parseJsonResponse(
+          await client.get("health", { throwHttpErrors: false }),
+          healthSchema,
+        )
         return payload.ok
       } catch (error) {
         throw await parseError(error)
@@ -76,15 +128,15 @@ export const makeApi = (baseUrl: string, queryTimeoutSeconds = defaultQueryTimeo
     },
     indexDocuments: async (paths: readonly string[]): Promise<IndexResult> => {
       try {
-        const payload = indexResponseSchema.parse(
-          await client
-            .post("documents/index", {
-              json: {
-                paths,
-                collection: "local_docs",
-              },
-            })
-            .json(),
+        const payload = await parseJsonResponse(
+          await client.post("documents/index", {
+            throwHttpErrors: false,
+            json: {
+              paths,
+              collection: "local_docs",
+            },
+          }),
+          indexResponseSchema,
         )
         return {
           indexedFiles: payload.indexed_files,
@@ -95,19 +147,47 @@ export const makeApi = (baseUrl: string, queryTimeoutSeconds = defaultQueryTimeo
         throw await parseError(error)
       }
     },
+    applySettings: async (settings: SettingsForm): Promise<void> => {
+      try {
+        const payload = await parseJsonResponse(
+          await client.post("settings/apply", {
+            throwHttpErrors: false,
+            json: {
+              answer_backend: settings.answerBackend,
+              codex_command: settings.codexCommand,
+              timeout_seconds: settings.timeoutSeconds,
+              chroma_path: settings.chromaPath,
+              embedding_model: settings.embeddingModel,
+              openai_model: settings.openaiModel,
+              openai_api_key_env: settings.openaiApiKeyEnv,
+              langsmith_tracing: settings.langsmithTracing,
+              langsmith_project: settings.langsmithProject,
+              langsmith_api_key_env: settings.langsmithApiKeyEnv,
+              langsmith_endpoint: settings.langsmithEndpoint,
+            },
+          }),
+          settingsApplyResponseSchema,
+        )
+        if (!payload.ok) {
+          throw new ApiClientError(payload.detail, null)
+        }
+      } catch (error) {
+        throw await parseError(error)
+      }
+    },
     query: async (question: string): Promise<QueryResult> => {
       try {
-        const payload = queryResponseSchema.parse(
-          await client
-            .post("query", {
-              timeout: getQueryTimeoutMs(queryTimeoutSeconds),
-              json: {
-                question,
-                collection: "local_docs",
-                top_k: 4,
-              },
-            })
-            .json(),
+        const payload = await parseJsonResponse(
+          await client.post("query", {
+            throwHttpErrors: false,
+            timeout: getQueryTimeoutMs(queryTimeoutSeconds),
+            json: {
+              question,
+              collection: "local_docs",
+              top_k: 4,
+            },
+          }),
+          queryResponseSchema,
         )
         return {
           answer: payload.answer,

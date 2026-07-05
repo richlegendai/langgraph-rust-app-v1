@@ -225,6 +225,7 @@ button:disabled {
 }
 
 .field input,
+.field select,
 .field textarea {
   width: 100%;
   border: 1px solid #cbd5e1;
@@ -232,6 +233,17 @@ button:disabled {
   padding: 12px;
   color: #1e293b;
   font: inherit;
+}
+
+.checkbox-field {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+
+.checkbox-field input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
 }
 
 .field textarea {

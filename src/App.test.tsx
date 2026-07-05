@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { getQueryTimeoutMs, makeApi } from "./lib/api"
+import { extractHttpErrorMessage, getQueryTimeoutMs, makeApi } from "./lib/api"
 import { formatSidecarError, sidecarOfflineActionMessage } from "./lib/messages"
 
 describe("makeApi", () => {
@@ -8,6 +8,7 @@ describe("makeApi", () => {
 
     expect(typeof api.health).toBe("function")
     expect(typeof api.indexDocuments).toBe("function")
+    expect(typeof api.applySettings).toBe("function")
     expect(typeof api.query).toBe("function")
   })
 })
@@ -19,6 +20,21 @@ describe("query timeout", () => {
 
   it("uses a bounded fallback for invalid timeout input", () => {
     expect(getQueryTimeoutMs(Number.NaN)).toBe(130_000)
+  })
+})
+
+describe("HTTP error parsing", () => {
+  it("extracts FastAPI detail messages from JSON error bodies", async () => {
+    const response = new Response(JSON.stringify({ detail: "OpenAI API failed" }))
+
+    await expect(extractHttpErrorMessage(response, "fallback")).resolves.toBe("OpenAI API failed")
+  })
+
+  it("falls back when an error response body was already read", async () => {
+    const response = new Response("already consumed")
+    await response.text()
+
+    await expect(extractHttpErrorMessage(response, "fallback")).resolves.toBe("fallback")
   })
 })
 

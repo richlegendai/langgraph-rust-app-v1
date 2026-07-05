@@ -6,6 +6,7 @@ from local_codex_rag.embeddings import (
     HashingEmbeddingProvider,
     SentenceTransformerEmbeddingProvider,
 )
+from local_codex_rag.langsmith_tracing import configure_langsmith
 from local_codex_rag.models import IndexDocumentsResponse, QueryResponse, SourceChunk
 from local_codex_rag.settings import AppSettings
 from local_codex_rag.vector_store import ChromaVectorStore, InMemoryVectorStore, VectorStore
@@ -31,10 +32,14 @@ class RagService:
         )
 
     def query(self, question: str, collection: str, top_k: int) -> QueryResponse:
+        trace_state = configure_langsmith(self.settings)
         state = run_rag_workflow(
             store=self.store,
             config=RagWorkflowConfig(
                 codex_command=self.settings.codex_command,
+                answer_backend=self.settings.answer_backend,
+                openai_model=self.settings.openai_model,
+                openai_api_key_env=self.settings.openai_api_key_env,
                 timeout_seconds=self.settings.timeout_seconds,
                 max_context_chars=self.settings.max_context_chars,
                 backend=self.settings.workflow_backend,
@@ -50,7 +55,11 @@ class RagService:
         return QueryResponse(
             answer=state["answer"],
             sources=sources,
-            log_summary=f"{len(sources)} chunks used, timeout {self.settings.timeout_seconds}s",
+            log_summary=(
+                f"{len(sources)} chunks used, workflow {self.settings.workflow_backend}, "
+                f"{trace_state.detail}, "
+                f"timeout {self.settings.timeout_seconds}s"
+            ),
         )
 
 

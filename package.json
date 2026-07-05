@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "concurrently -k -n sidecar,web -c blue,green \"bun run sidecar\" \"bun run dev:web\"",
     "dev:web": "vite --host 127.0.0.1",
-    "sidecar": "LOCAL_CODEX_RAG_VECTOR_BACKEND=memory LOCAL_CODEX_RAG_WORKFLOW_BACKEND=sequential uv run uvicorn local_codex_rag.main:app --app-dir sidecar/src --host 127.0.0.1 --port 8765 --reload",
+    "sidecar": "LOCAL_CODEX_RAG_VECTOR_BACKEND=memory LOCAL_CODEX_RAG_WORKFLOW_BACKEND=langgraph uv run uvicorn local_codex_rag.main:app --app-dir sidecar/src --host 127.0.0.1 --port 8765 --reload",
     "tauri:dev": "tauri dev",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",

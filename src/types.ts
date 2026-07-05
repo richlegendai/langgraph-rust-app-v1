@@ -1,10 +1,19 @@
 export type ServiceState = "checking" | "online" | "offline"
 
+export type AnswerBackend = "codex_cli" | "openai_api"
+
 export type SettingsForm = {
+  readonly answerBackend: AnswerBackend
   readonly codexCommand: string
   readonly timeoutSeconds: number
   readonly chromaPath: string
   readonly embeddingModel: string
+  readonly openaiModel: string
+  readonly openaiApiKeyEnv: string
+  readonly langsmithTracing: boolean
+  readonly langsmithProject: string
+  readonly langsmithApiKeyEnv: string
+  readonly langsmithEndpoint: string
   readonly sidecarUrl: string
 }
 

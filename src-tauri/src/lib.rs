@@ -1,16 +1,15 @@
-use std::{
-    fs,
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
+use app_config::{read_config, write_config, AppConfig};
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, Runtime};
+use tauri::Runtime;
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
 use thiserror::Error;
 
+mod app_config;
+
 #[derive(Debug, Error)]
-enum AppError {
+pub(crate) enum AppError {
     #[error("failed to resolve app config directory: {0}")]
     AppConfigDir(String),
     #[error("failed to read config: {0}")]
@@ -28,27 +27,6 @@ enum AppError {
 impl From<AppError> for String {
     fn from(value: AppError) -> Self {
         value.to_string()
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct AppConfig {
-    codex_command: String,
-    timeout_seconds: u16,
-    chroma_path: String,
-    embedding_model: String,
-    sidecar_url: String,
-}
-
-impl Default for AppConfig {
-    fn default() -> Self {
-        Self {
-            codex_command: "codex exec --skip-git-repo-check -".to_owned(),
-            timeout_seconds: 120,
-            chroma_path: "data/chroma_db".to_owned(),
-            embedding_model: "sentence-transformers/all-MiniLM-L6-v2".to_owned(),
-            sidecar_url: "http://127.0.0.1:8765".to_owned(),
-        }
     }
 }
 
@@ -76,19 +54,17 @@ fn read_app_config<R: Runtime>(app: tauri::AppHandle<R>) -> Result<AppConfig, St
 
 #[tauri::command]
 fn save_app_config<R: Runtime>(app: tauri::AppHandle<R>, config: AppConfig) -> Result<(), String> {
-    let path = config_path(&app).map_err(String::from)?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| AppError::WriteConfig("config path has no parent".to_owned()))?;
-    fs::create_dir_all(parent).map_err(|error| AppError::WriteConfig(error.to_string()))?;
-    let payload = serde_json::to_vec_pretty(&config)
-        .map_err(|error| AppError::WriteConfig(error.to_string()))?;
-    fs::write(path, payload).map_err(|error| AppError::WriteConfig(error.to_string()))?;
-    Ok(())
+    write_config(&app, &config).map_err(String::from)
 }
 
 #[tauri::command]
 async fn sidecar_status(sidecar_url: String) -> Result<SidecarStatus, String> {
+    query_sidecar_status(&sidecar_url)
+        .await
+        .map_err(String::from)
+}
+
+async fn query_sidecar_status(sidecar_url: &str) -> Result<SidecarStatus, AppError> {
     let url = format!("{}/health", sidecar_url.trim_end_matches('/'));
     let response = reqwest::get(url)
         .await
@@ -111,17 +87,30 @@ async fn sidecar_status(sidecar_url: String) -> Result<SidecarStatus, String> {
 }
 
 #[tauri::command]
-fn start_sidecar<R: Runtime>(
+async fn start_sidecar<R: Runtime>(
     app: tauri::AppHandle<R>,
     state: tauri::State<'_, SidecarState>,
 ) -> Result<SidecarStatus, String> {
-    let mut child_slot = state.child.lock().map_err(|_| AppError::SidecarStateLock)?;
+    let config = read_config(&app).map_err(String::from)?;
 
-    if child_slot.is_some() {
-        return Ok(SidecarStatus {
-            online: true,
-            detail: "sidecar already started".to_owned(),
-        });
+    let has_child = {
+        let child_slot = state.child.lock().map_err(|_| AppError::SidecarStateLock)?;
+        child_slot.is_some()
+    };
+
+    if has_child {
+        if let Ok(status) = query_sidecar_status(&config.sidecar_url).await {
+            if status.online {
+                return Ok(status);
+            }
+        }
+        let stale_child = {
+            let mut child_slot = state.child.lock().map_err(|_| AppError::SidecarStateLock)?;
+            child_slot.take()
+        };
+        if let Some(child) = stale_child {
+            let _ = child.kill();
+        }
     }
 
     let command = app
@@ -131,28 +120,12 @@ fn start_sidecar<R: Runtime>(
     let (_rx, child) = command
         .spawn()
         .map_err(|error| AppError::SidecarProcess(error.to_string()))?;
+    let mut child_slot = state.child.lock().map_err(|_| AppError::SidecarStateLock)?;
     *child_slot = Some(child);
     Ok(SidecarStatus {
         online: true,
         detail: "sidecar process spawned".to_owned(),
     })
-}
-
-fn config_path<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, AppError> {
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|error| AppError::AppConfigDir(error.to_string()))?;
-    Ok(dir.join("config.json"))
-}
-
-fn read_config<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<AppConfig, AppError> {
-    let path = config_path(app)?;
-    if !path.exists() {
-        return Ok(AppConfig::default());
-    }
-    let payload = fs::read(path).map_err(|error| AppError::ReadConfig(error.to_string()))?;
-    serde_json::from_slice(&payload).map_err(|error| AppError::ReadConfig(error.to_string()))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
