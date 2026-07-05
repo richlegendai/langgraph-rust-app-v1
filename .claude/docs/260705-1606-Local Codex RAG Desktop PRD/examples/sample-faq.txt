@@ -1,0 +1,14 @@
+Q. Codex CLI wrapper에서 timeout이 필요한 이유는 무엇인가요?
+A. Codex CLI가 대화형 입력 대기, 인증 문제, 네트워크 지연으로 멈출 수 있기 때문입니다. timeout이 없으면 앱 전체가 무기한 대기할 수 있습니다.
+
+Q. OpenAI API 키 없이도 이 앱을 만들 수 있나요?
+A. 앱 코드에서 OpenAI API를 직접 호출하지 않는 구조는 가능합니다. 다만 Codex CLI 자체가 어떤 인증과 원격 추론 정책을 쓰는지는 별개로 확인해야 합니다.
+
+Q. ChromaDB는 어디에 데이터를 저장하나요?
+A. MVP에서는 data/chroma_db 경로에 PersistentClient 데이터를 저장합니다. 이 경로는 Git에 포함하지 않습니다.
+
+Q. 왜 Rust만으로 LangGraph를 구현하지 않나요?
+A. LangGraph, LangChain 문서 처리, embedding, ChromaDB 연동은 Python 생태계가 더 성숙합니다. Rust와 Tauri는 데스크톱 앱과 로컬 프로세스 관리에 집중합니다.
+
+Q. Codex CLI가 파일을 수정하지 못하게 하려면 어떻게 하나요?
+A. wrapper prompt에 파일 수정, 파일 생성, 명령 실행 금지 문구를 넣고, 앱에서는 답변 생성용 subprocess만 호출합니다.
