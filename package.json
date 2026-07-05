@@ -1,0 +1,41 @@
+{
+  "name": "local-codex-rag-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.3.14",
+  "scripts": {
+    "dev": "concurrently -k -n sidecar,web -c blue,green \"bun run sidecar\" \"bun run dev:web\"",
+    "dev:web": "vite --host 127.0.0.1",
+    "sidecar": "LOCAL_CODEX_RAG_VECTOR_BACKEND=memory LOCAL_CODEX_RAG_WORKFLOW_BACKEND=sequential uv run uvicorn local_codex_rag.main:app --app-dir sidecar/src --host 127.0.0.1 --port 8765 --reload",
+    "tauri:dev": "tauri dev",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src",
+    "format": "biome check --write src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@base-ui-components/react": "^1.0.0-rc.0",
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-dialog": "^2.4.0",
+    "@tauri-apps/plugin-shell": "^2.3.0",
+    "ky": "^2.0.2",
+    "lucide-react": "^1.23.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.2",
+    "@tauri-apps/cli": "^2.11.4",
+    "@types/react": "^19.2.9",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.3",
+    "concurrently": "^9.2.1",
+    "playwright": "^1.61.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.1.3",
+    "vitest": "^4.1.9"
+  }
+}
