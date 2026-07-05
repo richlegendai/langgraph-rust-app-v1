@@ -5,6 +5,7 @@
 /.pnp
 .pnp.*
 .venv/
+*.egg-info/
 chroma_db/
 __pycache__/
 .yarn/*
