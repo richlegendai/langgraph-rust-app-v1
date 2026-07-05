@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Local Codex RAG Desktop",
+  "version": "0.1.0",
+  "identifier": "com.local-codex-rag.desktop",
+  "build": {
+    "beforeDevCommand": "bun run dev:web",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "bun run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Local Codex RAG Desktop",
+        "width": 1180,
+        "height": 820,
+        "minWidth": 860,
+        "minHeight": 640
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "externalBin": ["binaries/local-codex-rag-sidecar"],
+    "resources": {
+      "../sidecar": "sidecar"
+    }
+  },
+  "plugins": {}
+}

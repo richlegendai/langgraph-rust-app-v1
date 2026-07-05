@@ -1,0 +1,138 @@
+from dataclasses import dataclass
+from typing import TypedDict
+
+from local_codex_rag.codex_cli import ask_codex, build_prompt
+from local_codex_rag.documents import DocumentChunk
+from local_codex_rag.errors import DependencyUnavailableError
+from local_codex_rag.vector_store import VectorStore
+
+
+class RagState(TypedDict):
+    question: str
+    collection: str
+    top_k: int
+    retrieved_chunks: tuple[DocumentChunk, ...]
+    prompt: str
+    answer: str
+
+
+@dataclass(frozen=True, slots=True)
+class RagWorkflowConfig:
+    codex_command: str
+    timeout_seconds: int
+    max_context_chars: int
+    backend: str
+
+
+def run_rag_workflow(
+    store: VectorStore,
+    config: RagWorkflowConfig,
+    question: str,
+    collection: str,
+    top_k: int,
+) -> RagState:
+    if config.backend == "langgraph":
+        return _run_langgraph(store, config, question, collection, top_k)
+    return _run_sequential(store, config, question, collection, top_k)
+
+
+def _run_sequential(
+    store: VectorStore,
+    config: RagWorkflowConfig,
+    question: str,
+    collection: str,
+    top_k: int,
+) -> RagState:
+    hits = store.search(collection=collection, question=question, top_k=top_k)
+    chunks = tuple(hit.chunk for hit in hits)
+    prompt = build_prompt(
+        question=question,
+        chunks=chunks,
+        max_context_chars=config.max_context_chars,
+    )
+    answer = ask_codex(
+        command_template=config.codex_command,
+        prompt=prompt,
+        timeout_seconds=config.timeout_seconds,
+    )
+    return {
+        "question": question,
+        "collection": collection,
+        "top_k": top_k,
+        "retrieved_chunks": chunks,
+        "prompt": prompt,
+        "answer": answer,
+    }
+
+
+def _run_langgraph(
+    store: VectorStore,
+    config: RagWorkflowConfig,
+    question: str,
+    collection: str,
+    top_k: int,
+) -> RagState:
+    try:
+        from langgraph.graph import END, START, StateGraph
+    except ImportError as exc:
+        raise DependencyUnavailableError(
+            package="langgraph",
+            detail=(
+                "install with `uv sync --extra rag` or set "
+                "LOCAL_CODEX_RAG_WORKFLOW_BACKEND=sequential"
+            ),
+        ) from exc
+
+    def retrieve_context(state: RagState) -> dict[str, tuple[DocumentChunk, ...]]:
+        hits = store.search(
+            collection=state["collection"],
+            question=state["question"],
+            top_k=state["top_k"],
+        )
+        return {"retrieved_chunks": tuple(hit.chunk for hit in hits)}
+
+    def build_context_prompt(state: RagState) -> dict[str, str]:
+        return {
+            "prompt": build_prompt(
+                question=state["question"],
+                chunks=state["retrieved_chunks"],
+                max_context_chars=config.max_context_chars,
+            )
+        }
+
+    def call_codex_cli(state: RagState) -> dict[str, str]:
+        return {
+            "answer": ask_codex(
+                command_template=config.codex_command,
+                prompt=state["prompt"],
+                timeout_seconds=config.timeout_seconds,
+            )
+        }
+
+    graph = StateGraph(RagState)
+    graph.add_node("retrieve_context", retrieve_context)
+    graph.add_node("build_prompt", build_context_prompt)
+    graph.add_node("call_codex_cli", call_codex_cli)
+    graph.add_edge(START, "retrieve_context")
+    graph.add_edge("retrieve_context", "build_prompt")
+    graph.add_edge("build_prompt", "call_codex_cli")
+    graph.add_edge("call_codex_cli", END)
+    app = graph.compile()
+    result = app.invoke(
+        {
+            "question": question,
+            "collection": collection,
+            "top_k": top_k,
+            "retrieved_chunks": (),
+            "prompt": "",
+            "answer": "",
+        }
+    )
+    return {
+        "question": str(result["question"]),
+        "collection": str(result["collection"]),
+        "top_k": int(result["top_k"]),
+        "retrieved_chunks": tuple(result["retrieved_chunks"]),
+        "prompt": str(result["prompt"]),
+        "answer": str(result["answer"]),
+    }

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+find_project_dir() {
+  local current_dir="$SCRIPT_DIR"
+  while [[ "$current_dir" != "/" ]]; do
+    if [[ -f "$current_dir/package.json" && -d "$current_dir/sidecar/src/local_codex_rag" ]]; then
+      printf "%s" "$current_dir"
+      return 0
+    fi
+    current_dir="$(dirname "$current_dir")"
+  done
+  return 1
+}
+
+PROJECT_DIR="$(find_project_dir)"
+
+cd "$PROJECT_DIR"
+export LOCAL_CODEX_RAG_VECTOR_BACKEND="${LOCAL_CODEX_RAG_VECTOR_BACKEND:-memory}"
+export LOCAL_CODEX_RAG_WORKFLOW_BACKEND="${LOCAL_CODEX_RAG_WORKFLOW_BACKEND:-sequential}"
+
+exec uv run uvicorn local_codex_rag.main:app --app-dir sidecar/src --host 127.0.0.1 --port 8765
