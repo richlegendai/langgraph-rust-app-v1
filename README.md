@@ -3,6 +3,18 @@
 Tauri v2, React, Python FastAPI sidecar로 구성한 로컬 문서 기반 Codex CLI RAG 데스크톱 앱입니다.
 RAG 실행 흐름은 기본적으로 LangGraph `StateGraph`를 사용합니다.
 
+## 요구사항
+
+- macOS
+- Bun 1.3 이상
+- Python 3.12 이상
+- uv
+- Rust toolchain
+- Codex CLI
+
+OpenAI API backend를 사용할 때만 `OPENAI_API_KEY`가 필요합니다. Local Codex CLI backend만 사용할 때는 OpenAI API 키가 필요하지 않습니다.
+LangSmith trace를 전송하려면 `LANGSMITH_API_KEY`가 필요합니다. 키가 없으면 sidecar는 trace 전송만 비활성화하고 앱 실행은 계속합니다.
+
 ## 구성
 
 - `src/`: React 웹뷰 UI
@@ -10,21 +22,128 @@ RAG 실행 흐름은 기본적으로 LangGraph `StateGraph`를 사용합니다.
 - `sidecar/src/local_codex_rag/`: FastAPI sidecar, 문서 인덱싱, 검색, Codex CLI wrapper
 - `tests/`: sidecar API와 wrapper 계약 테스트
 
-## 개발 실행
+## 최초 설치
 
 ```bash
 bun install
 uv sync --extra dev
+```
+
+실제 ChromaDB와 HuggingFace embedding backend까지 사용할 때는 `rag` extra를 함께 설치합니다.
+
+```bash
+uv sync --extra dev --extra rag
+```
+
+## 실행 방법
+
+### Tauri 앱으로 실행
+
+일반 개발 실행은 이 명령을 사용합니다.
+
+```bash
 bun run tauri:dev
 ```
 
-기본 개발 실행은 in-memory vector store와 LangGraph workflow를 사용합니다.
-실제 ChromaDB와 HuggingFace embedding을 사용하려면 다음을 먼저 실행합니다.
+이 모드는 Tauri dev server를 띄우고, 앱 안에서 sidecar를 실행합니다.
+
+- UI: `http://127.0.0.1:1420`
+- sidecar: `http://127.0.0.1:8765`
+- 앱 창을 닫으면 Tauri 프로세스와 sidecar가 함께 종료됩니다.
+
+### 브라우저에서 분리 실행
+
+웹 UI와 sidecar를 브라우저에서 직접 확인할 때 사용합니다.
+
+```bash
+bun run dev
+```
+
+이 명령은 `concurrently`로 다음 두 프로세스를 함께 실행합니다.
+
+- `bun run dev:web`: Vite UI, `http://127.0.0.1:1420`
+- `bun run sidecar`: FastAPI sidecar, `http://127.0.0.1:8765`
+
+종료는 실행 중인 터미널에서 `Ctrl-C`를 누릅니다.
+
+### sidecar 단독 실행
+
+API만 확인하거나 UI 없이 RAG 동작을 점검할 때 사용합니다.
+
+```bash
+bun run sidecar
+```
+
+기본값은 in-memory vector store와 LangGraph workflow입니다.
+
+```bash
+LOCAL_CODEX_RAG_VECTOR_BACKEND=memory LOCAL_CODEX_RAG_WORKFLOW_BACKEND=langgraph bun run sidecar
+```
+
+ChromaDB와 HuggingFace embedding을 사용할 때는 먼저 `rag` extra를 설치한 뒤 실행합니다.
 
 ```bash
 uv sync --extra dev --extra rag
 LOCAL_CODEX_RAG_VECTOR_BACKEND=chroma LOCAL_CODEX_RAG_WORKFLOW_BACKEND=langgraph uv run uvicorn local_codex_rag.main:app --app-dir sidecar/src --host 127.0.0.1 --port 8765
 ```
+
+## 실행 확인
+
+### 포트 확인
+
+```bash
+lsof -nP -iTCP:1420 -sTCP:LISTEN
+lsof -nP -iTCP:8765 -sTCP:LISTEN
+```
+
+### sidecar health 확인
+
+```bash
+curl -sS http://127.0.0.1:8765/health
+```
+
+정상 응답 예시는 다음과 같습니다.
+
+```json
+{"ok":true,"service":"local-codex-rag-sidecar"}
+```
+
+### workflow 그래프 확인
+
+```bash
+curl -sS http://127.0.0.1:8765/workflow/graph
+```
+
+응답에는 `nodes`, `edges`, `mermaid`가 포함됩니다. 앱의 Workflow 화면은 이 값을 Mermaid 렌더러로 표시합니다.
+
+### 예시 문서 인덱싱
+
+```bash
+curl -sS -X POST http://127.0.0.1:8765/documents/index \
+  -H 'content-type: application/json' \
+  -d '{"paths":[".claude/docs/260705-1606-Local Codex RAG Desktop PRD/examples/sample-note.md",".claude/docs/260705-1606-Local Codex RAG Desktop PRD/examples/sample-faq.txt"],"collection":"local_docs"}'
+```
+
+### RAG 질의 확인
+
+```bash
+curl -sS -X POST http://127.0.0.1:8765/query \
+  -H 'content-type: application/json' \
+  -d '{"question":"문서별 메타데이터는 어떤 항목까지 저장할까요?","collection":"local_docs","top_k":4}'
+```
+
+응답에는 `answer`, `sources`, `node_runs`, `trace_url`이 포함됩니다. `node_runs`는 LangGraph 노드별 실행 시간 표시용 데이터입니다.
+
+### 종료 확인
+
+Tauri 앱 창을 닫거나 `bun run dev` 터미널에서 `Ctrl-C`를 누른 뒤 다음 명령으로 포트가 비었는지 확인합니다.
+
+```bash
+lsof -nP -iTCP:1420 -sTCP:LISTEN || true
+lsof -nP -iTCP:8765 -sTCP:LISTEN || true
+```
+
+출력이 없으면 UI dev server와 sidecar가 모두 종료된 상태입니다.
 
 ## Workflow
 
@@ -52,12 +171,30 @@ LOCAL_CODEX_RAG_WORKFLOW_BACKEND=sequential bun run sidecar
 
 ## 검증
 
+문서, UI, sidecar, Tauri 백엔드를 모두 확인할 때는 다음 명령을 순서대로 실행합니다.
+
 ```bash
 uv run pytest
+bun run lint
 bun run typecheck
+bun run test
 bun run build
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo check --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+git diff --check
 ```
+
+빠르게 smoke test만 할 때는 다음 조합으로 충분합니다.
+
+```bash
+bun run dev
+curl -sS http://127.0.0.1:8765/health
+curl -sS http://127.0.0.1:8765/workflow/graph
+```
+
+확인 후 `Ctrl-C`로 종료하고 `lsof`로 `1420`, `8765`가 비었는지 확인합니다.
 
 ## Codex CLI 정책
 
