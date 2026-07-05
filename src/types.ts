@@ -33,4 +33,30 @@ export type QueryResult = {
   readonly answer: string
   readonly sources: readonly SourceChunk[]
   readonly logSummary: string
+  readonly nodeRuns: readonly WorkflowNodeRun[]
+  readonly traceUrl: string | null
+}
+
+export type WorkflowNodeRun = {
+  readonly nodeId: string
+  readonly label: string
+  readonly durationMs: number
+  readonly status: "completed"
+}
+
+export type WorkflowGraphNode = {
+  readonly nodeId: string
+  readonly label: string
+  readonly description: string
+}
+
+export type WorkflowGraphEdge = {
+  readonly source: string
+  readonly target: string
+}
+
+export type WorkflowGraph = {
+  readonly nodes: readonly WorkflowGraphNode[]
+  readonly edges: readonly WorkflowGraphEdge[]
+  readonly mermaid: string
 }

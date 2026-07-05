@@ -1,38 +1,27 @@
-import { AlertCircle, Bot, CheckCircle2, FileText, RefreshCw, Settings } from "lucide-react"
+import {
+  AlertCircle,
+  Bot,
+  CheckCircle2,
+  FileText,
+  GitBranch,
+  RefreshCw,
+  Settings,
+} from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { DocumentsView } from "./components/DocumentsView"
 import { QueryView } from "./components/QueryView"
 import { SettingsView } from "./components/SettingsView"
+import { WorkflowView } from "./components/WorkflowView"
+import { defaultSettings, samplePaths } from "./config"
 import { makeApi } from "./lib/api"
 import { formatSidecarError, sidecarOfflineActionMessage } from "./lib/messages"
 import { readAppConfig, readSidecarStatus, saveAppConfig, startSidecar } from "./lib/tauri"
-import type { IndexResult, QueryResult, ServiceState, SettingsForm } from "./types"
-
-const samplePaths = [
-  ".claude/docs/260705-1606-Local Codex RAG Desktop PRD/examples/sample-note.md",
-  ".claude/docs/260705-1606-Local Codex RAG Desktop PRD/examples/sample-faq.txt",
-] as const
-
-const defaultSettings: SettingsForm = {
-  answerBackend: "codex_cli",
-  codexCommand:
-    "codex exec --skip-git-repo-check --ignore-rules --ignore-user-config --ephemeral --sandbox read-only --cd /tmp -",
-  timeoutSeconds: 120,
-  chromaPath: "data/chroma_db",
-  embeddingModel: "sentence-transformers/all-MiniLM-L6-v2",
-  openaiModel: "gpt-5.5",
-  openaiApiKeyEnv: "OPENAI_API_KEY",
-  langsmithTracing: true,
-  langsmithProject: "local-codex-rag-desktop",
-  langsmithApiKeyEnv: "LANGSMITH_API_KEY",
-  langsmithEndpoint: "https://api.smith.langchain.com",
-  sidecarUrl: "http://127.0.0.1:8765",
-}
+import type { IndexResult, QueryResult, ServiceState, SettingsForm, WorkflowGraph } from "./types"
 
 const sidecarStartupAttempts = 16
 const sidecarStartupDelayMs = 250
 
-type Tab = "documents" | "qa" | "settings"
+type Tab = "documents" | "qa" | "workflow" | "settings"
 
 const wait = async (durationMs: number): Promise<void> =>
   new Promise((resolve) => window.setTimeout(resolve, durationMs))
@@ -44,6 +33,7 @@ export const App = () => {
   const [statusMessage, setStatusMessage] = useState("sidecar 상태 확인 중")
   const [indexResult, setIndexResult] = useState<IndexResult | null>(null)
   const [queryResult, setQueryResult] = useState<QueryResult | null>(null)
+  const [workflowGraph, setWorkflowGraph] = useState<WorkflowGraph | null>(null)
   const [question, setQuestion] = useState("Codex CLI wrapper에서 timeout이 필요한 이유는?")
   const [isIndexing, setIsIndexing] = useState(false)
   const [isAsking, setIsAsking] = useState(false)
@@ -103,6 +93,19 @@ export const App = () => {
   useEffect(() => {
     void refreshHealth()
   }, [refreshHealth])
+
+  useEffect(() => {
+    if (serviceState !== "online") {
+      return
+    }
+
+    void api
+      .workflowGraph()
+      .then(setWorkflowGraph)
+      .catch((error: unknown) => {
+        setErrorMessage(error instanceof Error ? error.message : "workflow graph 로드 실패")
+      })
+  }, [api, serviceState])
 
   const indexSamples = async (): Promise<void> => {
     if (!sidecarReady) {
@@ -200,6 +203,14 @@ export const App = () => {
           질의응답
         </button>
         <button
+          className={activeTab === "workflow" ? "active" : ""}
+          type="button"
+          onClick={() => setActiveTab("workflow")}
+        >
+          <GitBranch size={16} />
+          Workflow
+        </button>
+        <button
           className={activeTab === "settings" ? "active" : ""}
           type="button"
           onClick={() => setActiveTab("settings")}
@@ -230,6 +241,10 @@ export const App = () => {
           onQuestionChange={setQuestion}
           onAskQuestion={askQuestion}
         />
+      ) : null}
+
+      {activeTab === "workflow" ? (
+        <WorkflowView workflowGraph={workflowGraph} queryResult={queryResult} isAsking={isAsking} />
       ) : null}
 
       {activeTab === "settings" ? (

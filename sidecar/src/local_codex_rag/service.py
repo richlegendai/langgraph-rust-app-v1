@@ -7,7 +7,12 @@ from local_codex_rag.embeddings import (
     SentenceTransformerEmbeddingProvider,
 )
 from local_codex_rag.langsmith_tracing import configure_langsmith
-from local_codex_rag.models import IndexDocumentsResponse, QueryResponse, SourceChunk
+from local_codex_rag.models import (
+    IndexDocumentsResponse,
+    QueryResponse,
+    SourceChunk,
+    WorkflowNodeRunResponse,
+)
 from local_codex_rag.settings import AppSettings
 from local_codex_rag.vector_store import ChromaVectorStore, InMemoryVectorStore, VectorStore
 from local_codex_rag.workflow import RagWorkflowConfig, run_rag_workflow
@@ -60,6 +65,16 @@ class RagService:
                 f"{trace_state.detail}, "
                 f"timeout {self.settings.timeout_seconds}s"
             ),
+            node_runs=tuple(
+                WorkflowNodeRunResponse(
+                    node_id=node.node_id,
+                    label=node.label,
+                    duration_ms=node.duration_ms,
+                    status="completed",
+                )
+                for node in state["node_runs"]
+            ),
+            trace_url=trace_state.trace_url,
         )
 
 

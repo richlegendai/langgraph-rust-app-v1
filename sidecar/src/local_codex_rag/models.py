@@ -38,10 +38,36 @@ class SourceChunk(FrozenModel):
     text: str
 
 
+class WorkflowNodeRunResponse(FrozenModel):
+    node_id: str
+    label: str
+    duration_ms: float
+    status: Literal["completed"]
+
+
 class QueryResponse(FrozenModel):
     answer: str
     sources: tuple[SourceChunk, ...]
     log_summary: str
+    node_runs: tuple[WorkflowNodeRunResponse, ...]
+    trace_url: str | None
+
+
+class WorkflowGraphNodeResponse(FrozenModel):
+    node_id: str
+    label: str
+    description: str
+
+
+class WorkflowGraphEdgeResponse(FrozenModel):
+    source: str
+    target: str
+
+
+class WorkflowGraphResponse(FrozenModel):
+    nodes: tuple[WorkflowGraphNodeResponse, ...]
+    edges: tuple[WorkflowGraphEdgeResponse, ...]
+    mermaid: str
 
 
 class SettingsValidationRequest(FrozenModel):

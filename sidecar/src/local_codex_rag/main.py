@@ -21,9 +21,13 @@ from local_codex_rag.models import (
     RuntimeSettingsRequest,
     SettingsValidationRequest,
     SettingsValidationResponse,
+    WorkflowGraphEdgeResponse,
+    WorkflowGraphNodeResponse,
+    WorkflowGraphResponse,
 )
 from local_codex_rag.service import RagService, create_service
 from local_codex_rag.settings import AppSettings, get_settings
+from local_codex_rag.workflow import get_workflow_graph
 
 
 def validate_codex_command(codex_command: str) -> None:
@@ -94,6 +98,24 @@ def register_document_routes(app: FastAPI, resolved_settings: AppSettings) -> No
             question=payload.question,
             collection=payload.collection,
             top_k=payload.top_k,
+        )
+
+    @app.get("/workflow/graph", response_model=WorkflowGraphResponse)
+    def workflow_graph() -> WorkflowGraphResponse:
+        nodes, edges, mermaid = get_workflow_graph()
+        return WorkflowGraphResponse(
+            nodes=tuple(
+                WorkflowGraphNodeResponse(
+                    node_id=node.node_id,
+                    label=node.label,
+                    description=node.description,
+                )
+                for node in nodes
+            ),
+            edges=tuple(
+                WorkflowGraphEdgeResponse(source=edge.source, target=edge.target) for edge in edges
+            ),
+            mermaid=mermaid,
         )
 
 

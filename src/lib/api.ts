@@ -1,6 +1,6 @@
 import ky, { HTTPError } from "ky"
 import { z } from "zod"
-import type { IndexResult, QueryResult, SettingsForm } from "../types"
+import type { IndexResult, QueryResult, SettingsForm, WorkflowGraph } from "../types"
 
 const healthSchema = z.object({
   ok: z.boolean(),
@@ -23,6 +23,32 @@ const queryResponseSchema = z.object({
   answer: z.string(),
   sources: z.array(sourceSchema),
   log_summary: z.string(),
+  node_runs: z.array(
+    z.object({
+      node_id: z.string(),
+      label: z.string(),
+      duration_ms: z.number(),
+      status: z.literal("completed"),
+    }),
+  ),
+  trace_url: z.string().nullable(),
+})
+
+const workflowGraphSchema = z.object({
+  nodes: z.array(
+    z.object({
+      node_id: z.string(),
+      label: z.string(),
+      description: z.string(),
+    }),
+  ),
+  edges: z.array(
+    z.object({
+      source: z.string(),
+      target: z.string(),
+    }),
+  ),
+  mermaid: z.string(),
 })
 
 const settingsApplyResponseSchema = z.object({
@@ -147,6 +173,25 @@ export const makeApi = (baseUrl: string, queryTimeoutSeconds = defaultQueryTimeo
         throw await parseError(error)
       }
     },
+    workflowGraph: async (): Promise<WorkflowGraph> => {
+      try {
+        const payload = await parseJsonResponse(
+          await client.get("workflow/graph", { throwHttpErrors: false }),
+          workflowGraphSchema,
+        )
+        return {
+          nodes: payload.nodes.map((node) => ({
+            nodeId: node.node_id,
+            label: node.label,
+            description: node.description,
+          })),
+          edges: payload.edges,
+          mermaid: payload.mermaid,
+        }
+      } catch (error) {
+        throw await parseError(error)
+      }
+    },
     applySettings: async (settings: SettingsForm): Promise<void> => {
       try {
         const payload = await parseJsonResponse(
@@ -197,6 +242,13 @@ export const makeApi = (baseUrl: string, queryTimeoutSeconds = defaultQueryTimeo
             text: source.text,
           })),
           logSummary: payload.log_summary,
+          nodeRuns: payload.node_runs.map((node) => ({
+            nodeId: node.node_id,
+            label: node.label,
+            durationMs: node.duration_ms,
+            status: node.status,
+          })),
+          traceUrl: payload.trace_url,
         }
       } catch (error) {
         throw await parseError(error)

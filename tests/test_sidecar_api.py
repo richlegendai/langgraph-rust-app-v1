@@ -87,6 +87,32 @@ def test_index_and_query_uses_sources_and_codex_prompt(tmp_path: Path) -> None:
     assert "파일 수정" in payload["answer"]
     assert "workflow langgraph" in payload["log_summary"]
     assert "langsmith disabled missing LANGSMITH_API_KEY" in payload["log_summary"]
+    assert [node["node_id"] for node in payload["node_runs"]] == [
+        "retrieve_context",
+        "build_prompt",
+        "call_codex_cli",
+    ]
+    assert all(node["duration_ms"] >= 0 for node in payload["node_runs"])
+    assert payload["trace_url"] is None
+
+
+def test_workflow_graph_returns_langgraph_mermaid_definition(tmp_path: Path) -> None:
+    client = make_client(tmp_path, "python3 -c 'print(\"unused\")'")
+
+    response = client.get("/workflow/graph")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [node["node_id"] for node in payload["nodes"]] == [
+        "retrieve_context",
+        "build_prompt",
+        "call_codex_cli",
+    ]
+    assert payload["edges"] == [
+        {"source": "retrieve_context", "target": "build_prompt"},
+        {"source": "build_prompt", "target": "call_codex_cli"},
+    ]
+    assert "graph LR" in payload["mermaid"]
 
 
 def test_langsmith_tracing_sets_standard_environment(
@@ -117,6 +143,9 @@ def test_langsmith_tracing_sets_standard_environment(
 
     assert response.status_code == 200
     assert "langsmith project local-codex-rag-desktop-test" in response.json()["log_summary"]
+    assert response.json()["trace_url"] == (
+        "https://smith.langchain.com/projects/p/local-codex-rag-desktop-test"
+    )
     assert os.environ["LANGSMITH_TRACING"] == "true"
     assert os.environ["LANGSMITH_API_KEY"] == "test-langsmith-key"
     assert os.environ["LANGSMITH_PROJECT"] == "local-codex-rag-desktop-test"

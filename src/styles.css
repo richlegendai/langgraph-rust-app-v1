@@ -267,6 +267,82 @@ button:disabled {
   font-size: 0.92rem;
 }
 
+.secondary-link {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0 12px;
+  color: #1e293b;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.workflow-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.graph-stage {
+  min-height: 260px;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 18px;
+}
+
+.graph-stage svg {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.node-run-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.node-card {
+  display: grid;
+  min-height: 150px;
+  gap: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 14px;
+  background: #ffffff;
+}
+
+.node-card.active {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.node-card strong {
+  color: #1e293b;
+}
+
+.node-card span {
+  color: #64748b;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.node-card p {
+  margin: 0;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.node-card code {
+  align-self: end;
+  color: #166534;
+  font-family: "SFMono-Regular", Consolas, monospace;
+}
+
 .sources article {
   border: 1px solid #e2e8f0;
   border-radius: 8px;
@@ -297,6 +373,7 @@ button:disabled {
 
   .workspace.split,
   .settings-grid,
+  .node-run-grid,
   .result-grid {
     grid-template-columns: 1fr;
   }
