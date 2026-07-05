@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use app_config::{read_config, write_config, AppConfig};
 use serde::{Deserialize, Serialize};
-use tauri::Runtime;
+use tauri::{Manager, RunEvent, Runtime};
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
 use thiserror::Error;
 
@@ -104,13 +104,7 @@ async fn start_sidecar<R: Runtime>(
                 return Ok(status);
             }
         }
-        let stale_child = {
-            let mut child_slot = state.child.lock().map_err(|_| AppError::SidecarStateLock)?;
-            child_slot.take()
-        };
-        if let Some(child) = stale_child {
-            let _ = child.kill();
-        }
+        stop_sidecar_child(&state)?;
     }
 
     let command = app
@@ -128,6 +122,18 @@ async fn start_sidecar<R: Runtime>(
     })
 }
 
+fn stop_sidecar_child(state: &SidecarState) -> Result<bool, AppError> {
+    let child = {
+        let mut child_slot = state.child.lock().map_err(|_| AppError::SidecarStateLock)?;
+        child_slot.take()
+    };
+    if let Some(child) = child {
+        let _ = child.kill();
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -141,7 +147,27 @@ pub fn run() {
             start_sidecar
         ]);
 
-    if builder.run(tauri::generate_context!()).is_err() {
-        std::process::exit(1);
+    match builder.build(tauri::generate_context!()) {
+        Ok(app) => app.run(|app_handle, event| {
+            if let RunEvent::Exit = event {
+                let state = app_handle.state::<SidecarState>();
+                let _ = stop_sidecar_child(&state);
+            }
+        }),
+        Err(_) => std::process::exit(1),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{stop_sidecar_child, SidecarState};
+
+    #[test]
+    fn stop_sidecar_child_reports_false_when_empty() {
+        let state = SidecarState::default();
+
+        let stopped = stop_sidecar_child(&state);
+
+        assert!(matches!(stopped, Ok(false)));
     }
 }
